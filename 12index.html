@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aplikasi To‑Do Sederhana</title>
+  <style>
+    :root{--bg:#f4f7fb;--card:#fff;--accent:#4f46e5;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial; margin:0;min-height:100vh;background:linear-gradient(180deg,var(--bg),#eef2ff);padding:24px;display:flex;align-items:center;justify-content:center}
+    .app{width:100%;max-width:720px}
+    header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+    h1{margin:0;font-size:1.25rem}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(15,23,42,0.06)}
+    .input-row{display:flex;gap:8px}
+    input[type=text]{flex:1;padding:10px 12px;border:1px solid #e6e9f2;border-radius:8px;font-size:1rem}
+    button{background:var(--accent);color:#fff;border:0;padding:10px 14px;border-radius:8px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(79,70,229,0.12)}
+    .list{margin-top:16px;display:grid;gap:8px}
+    .item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;border:1px solid #f0f2f7}
+    .item.completed .title{text-decoration:line-through;color:var(--muted)}
+    .title{flex:1}
+    .controls{display:flex;gap:6px}
+    .small{font-size:.85rem;padding:6px 8px}
+    .filters{display:flex;gap:8px;margin-top:12px}
+    .stats{margin-top:10px;color:var(--muted);font-size:.9rem}
+    @media (max-width:480px){body{padding:14px}.card{padding:14px}button{padding:9px}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>To‑Do Sederhana</h1>
+      <div style="margin-left:auto;color:var(--muted);font-size:.95rem">HTML • CSS • JS</div>
+    </header>
+
+    <section class="card" aria-labelledby="app-title">
+      <div class="input-row">
+        <input id="newTask" type="text" placeholder="Tambah tugas baru... (tekan Enter)" aria-label="Tugas baru">
+        <button id="addBtn">Tambah</button>
+        <button id="clearCompleted" class="ghost">Hapus Selesai</button>
+      </div>
+
+      <div class="filters" role="tablist" aria-label="Filter tugas">
+        <button class="small" data-filter="all" aria-pressed="true">Semua</button>
+        <button class="small" data-filter="active">Aktif</button>
+        <button class="small" data-filter="completed">Selesai</button>
+      </div>
+
+      <div id="list" class="list" aria-live="polite"></div>
+      <div class="stats" id="stats">0 tugas • 0 selesai</div>
+    </section>
+
+    <p style="text-align:center;color:var(--muted);margin-top:12px;font-size:.85rem">Simpan otomatis di <code>localStorage</code>. Bisa diedit & disortir.</p>
+  </main>
+
+  <script>
+    // Simple todo app with localStorage
+    const STORAGE_KEY = 'todo-sederhana-v1'
+    let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+
+    // DOM
+    const newTaskInput = document.getElementById('newTask')
+    const addBtn = document.getElementById('addBtn')
+    const listEl = document.getElementById('list')
+    const statsEl = document.getElementById('stats')
+    const clearCompletedBtn = document.getElementById('clearCompleted')
+    const filterBtns = document.querySelectorAll('[data-filter]')
+    let currentFilter = 'all'
+
+    // Helpers
+    const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks))
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7)
+
+    function render(){
+      listEl.innerHTML = ''
+      const filtered = tasks.filter(t => {
+        if(currentFilter==='all') return true
+        if(currentFilter==='active') return !t.done
+        return t.done
+      })
+
+      if(filtered.length === 0){
+        const empty = document.createElement('div')
+        empty.style.color = 'var(--muted)'
+        empty.style.padding = '16px'
+        empty.textContent = 'Belum ada tugas.'
+        listEl.appendChild(empty)
+      }
+
+      filtered.forEach(task => {
+        const row = document.createElement('div')
+        row.className = 'item' + (task.done? ' completed':'')
+
+        const checkbox = document.createElement('input')
+        checkbox.type = 'checkbox'
+        checkbox.checked = !!task.done
+        checkbox.addEventListener('change', ()=>{
+          task.done = checkbox.checked
+          save(); render()
+        })
+
+        const title = document.createElement('div')
+        title.className = 'title'
+        title.textContent = task.text
+        title.tabIndex = 0
+        title.addEventListener('dblclick', ()=> startEdit(task, title))
+
+        const controls = document.createElement('div')
+        controls.className = 'controls'
+
+        const editBtn = document.createElement('button')
+        editBtn.className = 'small'
+        editBtn.textContent = 'Edit'
+        editBtn.addEventListener('click', ()=> startEdit(task, title))
+
+        const delBtn = document.createElement('button')
+        delBtn.className = 'small'
+        delBtn.textContent = 'Hapus'
+        delBtn.addEventListener('click', ()=>{
+          tasks = tasks.filter(t => t.id !== task.id)
+          save(); render()
+        })
+
+        controls.appendChild(editBtn)
+        controls.appendChild(delBtn)
+
+        row.appendChild(checkbox)
+        row.appendChild(title)
+        row.appendChild(controls)
+
+        listEl.appendChild(row)
+      })
+
+      const total = tasks.length
+      const done = tasks.filter(t=>t.done).length
+      statsEl.textContent = `${total} tugas • ${done} selesai`
+    }
+
+    function startEdit(task, titleEl){
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.value = task.text
+      input.style.width = '100%'
+      input.addEventListener('keydown', e=>{
+        if(e.key === 'Enter'){ finishEdit() }
+        if(e.key === 'Escape'){ render() }
+      })
+      input.addEventListener('blur', finishEdit)
+
+      function finishEdit(){
+        const v = input.value.trim()
+        if(v){ task.text = v }
+        else { tasks = tasks.filter(t=>t.id!==task.id) }
+        save(); render()
+      }
+
+      titleEl.replaceWith(input)
+      input.focus()
+      input.select()
+    }
+
+    // Events
+    addBtn.addEventListener('click', addTask)
+    newTaskInput.addEventListener('keydown', e=>{
+      if(e.key === 'Enter') addTask()
+    })
+
+    function addTask(){
+      const text = newTaskInput.value.trim()
+      if(!text) return
+      tasks.unshift({id:uid(), text, done:false, created:Date.now()})
+      newTaskInput.value = ''
+      save(); render()
+    }
+
+    clearCompletedBtn.addEventListener('click', ()=>{
+      tasks = tasks.filter(t=>!t.done)
+      save(); render()
+    })
+
+    filterBtns.forEach(b=>{
+      b.addEventListener('click', ()=>{
+        filterBtns.forEach(x=>x.setAttribute('aria-pressed','false'))
+        b.setAttribute('aria-pressed','true')
+        currentFilter = b.dataset.filter
+        render()
+      })
+    })
+
+    // Initial render and graceful migration
+    (function init(){
+      // Normalize older items if necessary
+      tasks = tasks.map(t=>({id:t.id||uid(), text:t.text||t, done:!!t.done, created:t.created||Date.now()}))
+      save(); render()
+    })()
+  </script>
+</body>
+</html>
